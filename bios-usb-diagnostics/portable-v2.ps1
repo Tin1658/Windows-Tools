@@ -56,11 +56,7 @@
         return
     }
     try {
-        $visibility = & $gh.Source repo view $repo --hostname github.com --json visibility --jq '.visibility' 2>$null
-        # Older CLI versions may not support --hostname on repo view; use explicit github.com URL.
-        if ($LASTEXITCODE -ne 0) {
-            $visibility = & $gh.Source repo view "https://github.com/$repo" --json visibility --jq '.visibility' 2>$null
-        }
+        $visibility = & $gh.Source repo view "https://github.com/$repo" --json visibility --jq '.visibility' 2>$null
         if ($LASTEXITCODE -ne 0 -or "$visibility".Trim() -cne 'PRIVATE') {
             Write-Warning 'Upload blocked: private repository visibility could not be confirmed. No report sent.'
             return
