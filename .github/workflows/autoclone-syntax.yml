@@ -1,0 +1,26 @@
+name: AutoClone PowerShell syntax
+on:
+  push:
+    paths:
+      - 'AutoClone/**'
+      - '.github/workflows/autoclone-syntax.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  syntax:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Parse scripts without executing them
+        shell: powershell
+        run: |
+          $failed = $false
+          Get-ChildItem AutoClone -Filter *.ps1 | ForEach-Object {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$tokens, [ref]$errors) | Out-Null
+            if ($errors.Count -gt 0) { $errors | Out-String | Write-Host; $failed = $true }
+            else { Write-Host "PASS: $($_.Name)" }
+          }
+          if ($failed) { exit 1 }
