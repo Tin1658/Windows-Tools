@@ -24,3 +24,7 @@ jobs:
             else { Write-Host "PASS: $($_.Name)" }
           }
           if ($failed) { exit 1 }
+
+      - name: Execute mocked safety tests
+        shell: powershell
+        run: .\AutoClone\Test-Safety.ps1
