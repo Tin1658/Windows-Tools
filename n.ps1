@@ -16,40 +16,42 @@
         }
         $oldName = $env:COMPUTERNAME
         $bios = Get-CimInstance -ClassName Win32_BIOS
-        $manufacturer = ([string]$pc.Manufacturer).Trim()
+        $rawModel = ([string]$pc.Model).Trim()
         $rawSerial = ([string]$bios.SerialNumber).Trim()
-        $brand = switch -Regex ($manufacturer) {
-            'ASUSTeK|^ASUS' { 'ASUS'; break }
-            '^Dell' { 'DELL'; break }
-            '^HP\b|Hewlett.Packard' { 'HP'; break }
-            '^Lenovo' { 'LENOVO'; break }
-            '^Acer' { 'ACER'; break }
-            'Micro.Star|^MSI' { 'MSI'; break }
-            '^Microsoft' { 'MS'; break }
-            '^Gigabyte' { 'GIGABYTE'; break }
-            '^Samsung' { 'SAMSUNG'; break }
-            '^Fujitsu' { 'FUJITSU'; break }
-            '^Toshiba' { 'TOSHIBA'; break }
-            '^Dynabook' { 'DYNABOOK'; break }
-            default { ($manufacturer -replace '[^A-Za-z0-9]', '').ToUpperInvariant() }
-        }
+        $model = ($rawModel -replace '[^A-Za-z0-9]', '').ToUpperInvariant()
         $serial = ($rawSerial -replace '[^A-Za-z0-9]', '').ToUpperInvariant()
-        if ([string]::IsNullOrWhiteSpace($brand) -or $brand -match '^(SYSTEMMANUFACTURER|DEFAULTSTRING|TOBEFILLEDBYOEM|OEM|UNKNOWN|NONE)\z') {
-            throw 'BIOS manufacturer is missing or generic. No changes made.'
+        if ([string]::IsNullOrWhiteSpace($model) -or $model -match '^(SYSTEMPRODUCTNAME|SYSTEMMODEL|DEFAULTSTRING|TOBEFILLEDBYOEM|OEM|UNKNOWN|NONE|NOTSPECIFIED|NOTAPPLICABLE)\z') {
+            throw 'BIOS model is missing or generic. No changes made.'
         }
         if ([string]::IsNullOrWhiteSpace($serial) -or $serial -match '^(TOBEFILLEDBYOEM|DEFAULTSTRING|SYSTEMSERIALNUMBER|SERIALNUMBER|NOTAPPLICABLE|NOTSPECIFIED|UNKNOWN|NONE|NA|OEM|0+|F+|1234567890?)\z') {
             throw 'BIOS serial number is missing or generic. No changes made.'
         }
-        if ($brand.Length -gt 8) { $brand = $brand.Substring(0,8) }
-        if ($brand -notmatch '[A-Z]') { throw 'Invalid manufacturer name. No changes made.' }
-        $maxSerialLength = 15 - $brand.Length - 1
-        $serialPart = $serial
-        if ($serial.Length -gt $maxSerialLength) {
-            $serialPart = $serial.Substring($serial.Length - $maxSerialLength)
-            Write-Warning "Serial shortened to its last $maxSerialLength characters for Windows 15-character name limit. Check for duplicate names in your inventory."
+        # Preserve both complete values when possible. Otherwise prioritize the serial,
+        # reserving at least three characters (if available) for the model.
+        $minModel = [Math]::Min(3, $model.Length)
+        $modelBudget = [Math]::Min($model.Length, [Math]::Max($minModel, 14 - $serial.Length))
+        $modelPart = $model
+        if ($model.Length -gt $modelBudget) {
+            if ($modelBudget -ge 5) {
+                $prefixLength = [int][Math]::Floor($modelBudget / 2)
+                $suffixLength = $modelBudget - $prefixLength
+                $modelPart = $model.Substring(0, $prefixLength) + $model.Substring($model.Length - $suffixLength)
+            } else {
+                $modelPart = $model.Substring($model.Length - $modelBudget)
+            }
+            Write-Warning 'Model shortened to fit the Windows 15-character computer name limit.'
         }
-        $newName = "$brand-$serialPart"
-        Write-Host "Manufacturer: $manufacturer"
+        $serialBudget = 14 - $modelPart.Length
+        $serialPart = $serial
+        if ($serial.Length -gt $serialBudget) {
+            $serialPart = $serial.Substring($serial.Length - $serialBudget)
+            Write-Warning 'Serial shortened to its last characters. Check for duplicate names in your inventory.'
+        }
+        $newName = "$modelPart-$serialPart"
+        if ($newName.Length -gt 15 -or $newName -notmatch '^[A-Z0-9]+-[A-Z0-9]+\z') {
+            throw 'Invalid computer name. No changes made.'
+        }
+        Write-Host "Model:        $rawModel"
         Write-Host "BIOS serial:  $rawSerial"
         Write-Host "Current computer name: $oldName"
         Write-Host "New computer name:     $newName"
