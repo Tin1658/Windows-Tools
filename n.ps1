@@ -17,40 +17,49 @@
         $oldName = $env:COMPUTERNAME
         $bios = Get-CimInstance -ClassName Win32_BIOS
         $rawModel = ([string]$pc.Model).Trim()
+        $rawManufacturer = ([string]$pc.Manufacturer).Trim()
         $rawSerial = ([string]$bios.SerialNumber).Trim()
-        $model = ($rawModel -replace '[^A-Za-z0-9]', '').ToUpperInvariant()
+        $manufacturer = ($rawManufacturer -replace '[^A-Za-z0-9]', '').ToUpperInvariant()
         $serial = ($rawSerial -replace '[^A-Za-z0-9]', '').ToUpperInvariant()
-        if ([string]::IsNullOrWhiteSpace($model) -or $model -match '^(SYSTEMPRODUCTNAME|SYSTEMMODEL|DEFAULTSTRING|TOBEFILLEDBYOEM|OEM|UNKNOWN|NONE|NOTSPECIFIED|NOTAPPLICABLE)\z') {
-            throw 'BIOS model is missing or generic. No changes made.'
+        # Use the system manufacturer, never the model or motherboard name.
+        $brand = switch -Regex ($manufacturer) {
+            '^ASUS' { 'ASUS'; break }
+            '^ACER' { 'ACER'; break }
+            '^DELL' { 'DELL'; break }
+            '^(HP|HEWLETTPACKARD)' { 'HP'; break }
+            '^LENOVO' { 'LENOVO'; break }
+            '^(MSI|MICROSTAR)' { 'MSI'; break }
+            '^GIGABYTE' { 'GIGABYTE'; break }
+            '^MICROSOFT' { 'MS'; break }
+            '^SAMSUNG' { 'SAMSUNG'; break }
+            '^TOSHIBA' { 'TOSHIBA'; break }
+            '^DYNABOOK' { 'DYNABOOK'; break }
+            '^FUJITSU' { 'FUJITSU'; break }
+            '^HUAWEI' { 'HUAWEI'; break }
+            '^HONOR' { 'HONOR'; break }
+            '^LG' { 'LG'; break }
+            '^APPLE' { 'APPLE'; break }
+            '^CHUWI' { 'CHUWI'; break }
+            '^GATEWAY' { 'GATEWAY'; break }
+            '^PANASONIC' { 'PANASONIC'; break }
+            default { throw "Unknown system manufacturer: $rawManufacturer. No changes made." }
         }
         if ([string]::IsNullOrWhiteSpace($serial) -or $serial -match '^(TOBEFILLEDBYOEM|DEFAULTSTRING|SYSTEMSERIALNUMBER|SERIALNUMBER|NOTAPPLICABLE|NOTSPECIFIED|UNKNOWN|NONE|NA|OEM|0+|F+|1234567890?)\z') {
             throw 'BIOS serial number is missing or generic. No changes made.'
         }
-        # Preserve both complete values when possible. Otherwise prioritize the serial,
-        # reserving at least three characters (if available) for the model.
-        $minModel = [Math]::Min(3, $model.Length)
-        $modelBudget = [Math]::Min($model.Length, [Math]::Max($minModel, 14 - $serial.Length))
-        $modelPart = $model
-        if ($model.Length -gt $modelBudget) {
-            if ($modelBudget -ge 5) {
-                $prefixLength = [int][Math]::Floor($modelBudget / 2)
-                $suffixLength = $modelBudget - $prefixLength
-                $modelPart = $model.Substring(0, $prefixLength) + $model.Substring($model.Length - $suffixLength)
-            } else {
-                $modelPart = $model.Substring($model.Length - $modelBudget)
-            }
-            Write-Warning 'Model shortened to fit the Windows 15-character computer name limit.'
-        }
-        $serialBudget = 14 - $modelPart.Length
+        # Keep the complete brand and as much of the serial as NetBIOS permits.
+        $serialBudget = 14 - $brand.Length
         $serialPart = $serial
         if ($serial.Length -gt $serialBudget) {
             $serialPart = $serial.Substring($serial.Length - $serialBudget)
             Write-Warning 'Serial shortened to its last characters. Check for duplicate names in your inventory.'
         }
-        $newName = "$modelPart-$serialPart"
+        $newName = "$brand-$serialPart"
         if ($newName.Length -gt 15 -or $newName -notmatch '^[A-Z0-9]+-[A-Z0-9]+\z') {
             throw 'Invalid computer name. No changes made.'
         }
+        Write-Host "Manufacturer: $rawManufacturer"
+        Write-Host "Brand:        $brand"
         Write-Host "Model:        $rawModel"
         Write-Host "BIOS serial:  $rawSerial"
         Write-Host "Current computer name: $oldName"
